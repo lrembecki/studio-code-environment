@@ -1,0 +1,5 @@
+# Lokalny plik z sekretami
+.env
+
+# Wzor .env ma pozostac w repo
+!.env.example

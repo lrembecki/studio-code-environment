@@ -1,0 +1,70 @@
+name: studio-code-environment
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: coder-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - coder_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  coder:
+    image: ghcr.io/coder/coder:latest
+    container_name: coder
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["coder", "server"]
+    environment:
+      CODER_HTTP_ADDRESS: 0.0.0.0:7080
+      CODER_ACCESS_URL: https://${CODER_DOMAIN}
+      CODER_PG_CONNECTION_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      CODER_TLS_ENABLE: "false"
+      CODER_CONFIG_DIR: /var/lib/coder
+    volumes:
+      - coder_data:/var/lib/coder
+    networks:
+      - coder_internal
+
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: coder-caddy
+    restart: unless-stopped
+    depends_on:
+      - coder
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CODER_DOMAIN: ${CODER_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - coder_internal
+      - public
+
+volumes:
+  postgres_data:
+  coder_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  coder_internal:
+    internal: true
+  public:
